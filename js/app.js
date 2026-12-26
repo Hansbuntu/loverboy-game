@@ -1,11 +1,14 @@
 import { CONFIG, trackAudio, validateConfig } from "./config.js";
 import { music, pulse, score, setMuted, sfx, unlockAudio } from "./audio.js";
+import { Epilogue } from "./epilogue.js";
 import { createConfetti } from "./confetti.js";
 import { isValidEmail, savedEmail, submitEmail } from "./email.js";
 import { haptic, setHaptics } from "./haptics.js";
 import { JumpInput } from "./input.js";
 import { GameLoop } from "./loop.js";
-import { browserStorage, createHearts, createProgress } from "./progress.js";
+import { browserStorage, createHearts, createProgress, createRunStats } from "./progress.js";
+import { earnedDisc, setupResult } from "./result.js";
+import { setupInstall } from "./install.js";
 import { Runner } from "./runner.js";
 import { createSettings } from "./settings.js";
 import { loadSprites, sprite, SPRITE_FILES } from "./sprites.js";
@@ -19,6 +22,7 @@ import { loadSprites, sprite, SPRITE_FILES } from "./sprites.js";
 //          "failed"   the fail card (tap to retry)
 //          "clearing" the goal is reached: the victory hop and the heart iris
 //          "reveal"   the "Track unlocked" card, playing the preview
+//          "ending"   the gates open after the last new unlock
 //          "finale"   the end screen with the email form
 
 validateConfig();
@@ -37,10 +41,12 @@ const overlay = $("overlay");
 
 const storage = browserStorage();
 export const progress = createProgress(storage, CONFIG.storage.progress, TOTAL);
+const stats = createRunStats(storage, CONFIG.storage.stats, progress.count);
 const hearts = createHearts(storage, CONFIG.storage.hearts || "loverboy_run_hearts_v1", TOTAL);
 const settings = createSettings(storage, CONFIG.storage.settings || "loverboy_run_settings_v1");
 let signedUpAs = savedEmail(storage, CONFIG.storage.email);
 
+const epilogue = new Epilogue($("ending"), CONFIG.album, TOTAL);
 const input = new JumpInput();
 export const runner = new Runner($("game"), LEVELS, input, {
   onJump() { sfx.jump(); haptic("tick"); },
@@ -65,6 +71,8 @@ let bgTrack = -1;            // which song the shared audio element holds
 let previewTimer = 0;
 let failTimer = 0;
 let revealLevel = 0;
+let replay = null;
+let openingTime = 0;
 let paused = false;
 let counting = 0;            // countdown timer after un-pausing
 let freshRow = -1;           // the tracklist row that was just unlocked
@@ -85,6 +93,9 @@ function setState(next) {
   state = next;
   stateSince = performance.now();
   stageEl.dataset.state = next;
+  $("installBtn").disabled = !["start", "intro", "failed", "finale"].includes(next);
+  $("pauseBtn").disabled = next !== "playing";
+  syncTrackControls();
 }
 
 function pad2(n) { return String(n).padStart(2, "0"); }
@@ -128,23 +139,55 @@ function heartRow(n, max = hearts.perLevel) {
   return Array.from({ length: max }, (_, k) => `<i class="${k < n ? "on" : ""}"></i>`).join("");
 }
 
+function canReplay() {
+  return state === "intro" || state === "failed" || state === "finale";
+}
+
+function syncTrackControls() {
+  const canListen = canReplay();
+  const active = progress.next();
+  [...$("tracks").children].forEach((row, i) => {
+    row.classList.toggle("current", i === active);
+    if (row.tagName !== "BUTTON") return;
+    row.disabled = !canListen;
+    row.querySelector(".track-status").textContent = canListen ? "Replay" : "Unlocked";
+  });
+}
+
+function writeTrackTitle(element, track) {
+  const [main, feat] = track.split(" ft. ");
+  element.textContent = main;
+  if (feat) {
+    const credit = document.createElement("span");
+    credit.className = "track-feat";
+    credit.textContent = " ft. " + feat;
+    element.append(credit);
+  }
+}
+
 function renderTracks() {
   const playing = music.playing && !music.failed ? bgTrack : -1;
   const rows = LEVELS.map((level, i) => {
     const got = progress.isCleared(i);
-    const row = document.createElement("div");
+    const row = document.createElement(got ? "button" : "div");
+    if (got) {
+      row.type = "button";
+      row.addEventListener("click", () => replayTrack(i));
+      row.setAttribute("aria-label", "Replay unlocked track " + level.track + ", " + hearts.get(i) + " hearts");
+    }
     row.className = "track-row " + (got ? "unlocked" : "locked") + (i === playing ? " playing" : "") + (i === freshRow ? " fresh" : "");
     row.innerHTML =
       `<span class="track-num"><b>${pad2(i + 1)}</b><span class="eq"><i></i><i></i><i></i></span></span>` +
-      `<img class="track-tile" alt="" src="${level.tile}">` +
-      `<span class="track-name"></span>` +
-      `<span class="track-hearts">${got ? heartRow(hearts.get(i)) : ""}</span>` +
-      `<span class="track-status">${got ? "unlocked" : "locked"}</span>`;
-    row.querySelector(".track-name").textContent = level.track;
+      `<img class="track-tile" alt="" src="${level.bg}">` +
+      `<span class="track-copy"><span class="track-name"></span><span class="track-hearts">${got ? heartRow(hearts.get(i)) : ""}</span></span>` +
+      `<span class="track-status">Locked</span>`;
+    const title = row.querySelector(".track-name");
+    writeTrackTitle(title, level.track);
     return row;
   });
   $("tracks").replaceChildren(...rows);
-  $("panelCount").textContent = progress.count + " / " + TOTAL;
+  $("panelCount").textContent = progress.count + " / " + TOTAL + " unlocked";
+  syncTrackControls();
 }
 
 // ---------- overlay screens ----------
@@ -210,20 +253,25 @@ function showStart() {
 }
 
 function showIntro(i) {
-  if (i === 0) return showStart();
+  const level = LEVELS[i];
   runner.setLevel(i);
-  runner.transition("open");
+  openingTime = 0;
   setLevelTheme(i);
   setState("intro");
   updateHud();
   updateHearts(0);
-  setCard({ kicker: "Level " + (i + 1) + ":", title: LEVELS[i].track, text: "Tap to start the next level.", tile: LEVELS[i].tile, pips: true, kind: "intro" });
-  showOverlay("card");
+  $("chapterLevel").textContent = "Level " + pad2(i + 1) + " / " + pad2(TOTAL);
+  writeTrackTitle($("chapterTitle"), level.track);
+  $("chapterLine").textContent = "“" + level.story.line + "”";
+  $("chapterPrompt").textContent = i ? "Tap to start" : "Tap to run now";
+  showOverlay("chapter");
+  if (i === TOTAL - 1) epilogue.preload();
 }
 
 // The runner has just died: the moment plays (freeze, flash, the headphones fly), then the fail card.
 function dying(reached, goal) {
   setState("dying");
+  stats.save();
   sfx.fail();
   haptic("fail");
   if (music.playing) music.tapeStop(); else music.pause();
@@ -259,15 +307,19 @@ function startBackgroundMusic(levelIndex, { resume = false } = {}) {
   }
   if (resume) music.fadeIn(BG_VOLUME); else music.play(BG_VOLUME);
   music.whenReady(() => {
-    if (music.failed && (state === "playing" || state === "intro")) score.start(levelIndex);
-    else if (!music.failed) score.stop();
+    if (bgTrack !== song || paused || state !== "playing") return;
+    if (music.failed) score.start(levelIndex);
+    else score.stop();
     renderTracks();
   });
 }
 
 function startLevel(i) {
+  fit();
   runner.setLevel(i);
+  stats.begin();
   runner.begin();
+  if (!runner.reduced) runner.transition("open");
   setLevelTheme(i);
   setState("playing");
   updateHud();
@@ -279,6 +331,8 @@ function startLevel(i) {
 
 // After a fail: the same level restarts, and the song resumes where it paused (not from the top).
 function retry() {
+  fit();
+  stats.begin();
   runner.begin({ rewind: true });
   sfx.rewind();
   setState("playing");
@@ -294,6 +348,7 @@ function retry() {
 function pause() {
   if (state !== "playing" || paused) return;
   paused = true;
+  stats.save();
   runner.paused = true;
   clearInterval(counting);
   counting = 0;
@@ -347,6 +402,12 @@ $("pauseBtn").addEventListener("click", (e) => { e.stopPropagation(); pause(); }
 $("resumeBtn").addEventListener("click", () => resume());
 $("restartBtn").addEventListener("click", () => restartLevel());
 window.addEventListener("keydown", (e) => {
+  if (document.querySelector("dialog[open]")) return;
+  if (e.code === "Escape" && state === "ending") return finishEnding();
+  if (e.code === "Escape" && document.querySelector(".wrap").classList.contains("focus")) {
+    toggleFocus();
+    return;
+  }
   if (e.code === "Escape" || e.code === "KeyP") {
     if (paused && !counting) resume();
     else pause();
@@ -383,6 +444,7 @@ function levelCleared() {
   const i = runner.index;
   setState("clearing");
   progress.clear(i);
+  stats.clear(progress.count);
   hearts.record(i, runner.hearts);
   freshRow = i;
   renderTracks();
@@ -395,6 +457,33 @@ function previewLength() {
   const d = music.duration;
   if (isFinite(d) && d > 0) return Math.min(CONFIG.previewMs, Math.round(d * 1000));
   return CONFIG.previewMs;
+}
+
+// Reuse the vinyl card without awarding progress or interrupting a live run.
+function replayTrack(i) {
+  if (!progress.isCleared(i) || !canReplay()) return;
+  replay = { state, keyboard: document.activeElement?.matches(':focus-visible'), bgTrack, position: music.position, song: music.playing, score: score.on, index: i };
+  revealTrack(i);
+}
+
+function restoreAfterReplay() {
+  const prior = replay;
+  replay = null;
+  music.pause();
+  score.stop();
+  bgTrack = prior.bgTrack;
+  if (bgTrack >= 0) {
+    music.load(trackAudio(LEVELS[bgTrack], bgTrack), { position: prior.position });
+    if (prior.song) music.play(BG_VOLUME);
+  }
+  if (prior.score) score.start(Math.max(0, bgTrack));
+  setState(prior.state);
+  showOverlay(prior.state === "intro" ? "chapter" : prior.state === "finale" ? "finale" : "card");
+  renderTracks();
+  if (prior.keyboard) {
+    const parent = prior.state === "finale" ? $("finaleTape") : $("tracks");
+    parent.children[prior.index]?.focus({ preventScroll: true });
+  }
 }
 
 function revealTrack(i) {
@@ -419,8 +508,9 @@ function revealTrack(i) {
   setTimeout(() => { if (state === "reveal") revealFx.burst(0.5, 0.36, 70); }, 380);
 
   sfx.setLevel(i);
-  sfx.unlock();
-  haptic("unlock");
+  if (!replay) { sfx.unlock(); haptic("unlock"); }
+  else { sfx.tap(); haptic("tick"); }
+  $("previewHint").textContent = "Loading…";
   score.stop();
 
   music.load(trackAudio(level, i), { fromStart: true });
@@ -433,10 +523,12 @@ function revealTrack(i) {
   bar.style.transform = "scaleX(0)";
   void bar.offsetWidth;
   let started = false;
+  const openedAt = stateSince;
   const start = () => {
-    if (started || state !== "reveal") return;
+    if (started || state !== "reveal" || openedAt !== stateSince) return;
     started = true;
     const ms = previewLength();
+    $("previewHint").textContent = (music.failed ? "Level theme" : "Playing a preview") + " · tap to skip";
     if (music.failed) score.start(i);        // no clip yet: the level's theme plays instead
     score.setIntensity(1);
     bar.style.transition = "transform " + ms + "ms linear";
@@ -456,18 +548,40 @@ function finishReveal() {
   score.setIntensity(0);
   revealFx.stop();
   $("reveal").classList.remove("show", "play");
+  if (replay) return restoreAfterReplay();
   freshRow = -1;
   const next = revealLevel + 1;
-  if (next >= TOTAL) showFinale();
+  if (next >= TOTAL) playEnding();
   else showIntro(next);
   renderTracks();
 }
 
 // ---------- the end ----------
 
+function playEnding() {
+  if (!progress.complete) return;
+  finaleFx.stop();
+  hideOverlay();
+  input.clear();
+  setState("ending");
+  if (!music.playing && !score.on) score.start(TOTAL - 1);
+  epilogue.start(runner.reduced);
+}
+
+function finishEnding() {
+  if (state !== "ending") return;
+  input.clear();
+  epilogue.stop();
+  showFinale();
+}
+
+$("watchEnding").addEventListener("click", playEnding);
+$("skipEnding").addEventListener("click", finishEnding);
+
 function showFinale() {
   setState("finale");
   setLevelTheme(TOTAL - 1);
+  overlay.style.setProperty("--final-art", 'url("' + new URL(LEVELS[TOTAL - 1].bg, document.baseURI).href + '")');
   const form = $("emailForm");
   const success = $("emailSuccess");
   $("emailError").style.display = "none";
@@ -479,8 +593,23 @@ function showFinale() {
     form.style.display = "flex";
     success.style.display = "none";
   }
-  $("finaleTape").innerHTML = LEVELS.map((l, i) => `<img alt="" src="${l.tile}" style="--i:${i}">`).join("");
+  $("finaleTape").replaceChildren(...LEVELS.map((level, i) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.title = "Replay " + level.track;
+    button.setAttribute("aria-label", button.title);
+    button.style.setProperty("--i", i);
+    const tile = new Image();
+    tile.alt = "";
+    tile.src = level.tile;
+    button.append(tile);
+    button.addEventListener("click", () => replayTrack(i));
+    return button;
+  }));
+  const disc = earnedDisc(hearts.total);
   $("finaleHearts").innerHTML = `<i class="on"></i>${hearts.total} / ${hearts.max}`;
+  $("finaleHearts").append(" · " + disc.title);
+  $("resultBtn").style.setProperty("--recap", disc.accent);
   showOverlay("finale");
   finaleFx.setAccent(LEVELS[TOTAL - 1].colors.glow);
   setTimeout(() => { if (state === "finale") { finaleFx.burst(0.5, 0.2, 50); finaleFx.rain(5); } }, 250);
@@ -518,22 +647,38 @@ $("emailForm").addEventListener("submit", async (e) => {
 $("playAgainBtn").addEventListener("click", () => {
   progress.reset();
   hearts.reset();
+  stats.reset();
   finaleFx.stop();
   renderTracks();
   showStart();
-  runner.transition("open");
 });
 
 // ---------- input ----------
+
+function toggleFocus() {
+  const enabled = document.querySelector(".wrap").classList.toggle("focus");
+  const btn = $("focusBtn");
+  btn.setAttribute("aria-pressed", String(enabled));
+  btn.classList.toggle("off", enabled);
+  btn.title = enabled ? "Exit expanded view" : "Expand game";
+  btn.setAttribute("aria-label", btn.title);
+  if (state === "playing") pause();
+  if (!btn.matches(":focus-visible")) btn.blur();
+}
+$("focusBtn").addEventListener("click", toggleFocus);
+$("begin").addEventListener("click", () => {
+  if (state === "start") { sfx.tap(); showIntro(0); }
+});
 
 // Every press on the game: taps move the flow along; during play the same press is also a jump.
 input.attach(stageEl, () => {
   const age = performance.now() - stateSince;
   if (paused) return;
   switch (state) {
-    case "start": sfx.tap(); startLevel(0); break;
+    case "start": sfx.tap(); showIntro(0); break;
     case "intro": sfx.tap(); startLevel(runner.index); break;
     case "failed": if (age > RETRY_GRACE) retry(); break;
+    case "ending": if (age > 500) finishEnding(); break;
     case "reveal": if (age > PREVIEW_GRACE) finishReveal(); break;
     default: break;
   }
@@ -569,11 +714,20 @@ window.addEventListener("orientationchange", scheduleFit);
 
 // ---------- boot ----------
 
+setupResult(CONFIG, progress, hearts, stats);
+setupInstall();
+window.addEventListener("pagehide", () => { if (state === "playing") stats.save(); });
+
 document.title = CONFIG.album.title;
-$("brandTitle").innerHTML = [...CONFIG.album.title].map((ch, i) => `<span style="--i:${i}">${ch === " " ? "&nbsp;" : ch}</span>`).join("");
+$("artist").textContent = CONFIG.album.artist;
+$("brandTitle").replaceChildren(...CONFIG.album.title.split(" ").map(word => {
+  const span = document.createElement("span");
+  span.textContent = word;
+  return span;
+}));
 $("brandTitle").setAttribute("aria-label", CONFIG.album.title);
 $("brandTagline").textContent = CONFIG.album.tagline;
-$("howTo").replaceChildren(...CONFIG.album.howTo.map((line) => { const s = document.createElement("span"); s.textContent = line; return s; }));
+CONFIG.album.howTo.forEach((line, i) => $("howTo").children[i]?.append(line));
 $("srTitle").textContent = CONFIG.album.title;
 
 const skins = {};
@@ -587,11 +741,31 @@ if (progress.complete) {
   setLevelTheme(TOTAL - 1);
   showFinale();
 } else {
-  showIntro(progress.next());
+  const next = progress.next();
+  if (next === 0) showStart();
+  else showIntro(next);
 }
 updateHud();
 
-const loop = new GameLoop((dt) => runner.update(dt), () => runner.draw());
+// Use the game's visibility-aware clock. Story scenes never advance physics.
+const canvasStates = new Set(["playing", "dying", "clearing", "failed"]);
+const liveCanvas = () => !paused && canvasStates.has(state);
+const loop = new GameLoop(dt => {
+  if (state === "ending") {
+    if (epilogue.update(dt)) finishEnding();
+  } else if (state === "intro" && runner.index === 0) {
+    // Preserve one-tap entry. All subsequent chapters wait for the player's tap.
+    if ($("installDialog").open) return;
+    openingTime += dt;
+    if (openingTime >= 2.8) startLevel(0);
+  } else if (liveCanvas()) {
+    if (state === "playing") stats.tick(dt);
+    runner.update(dt);
+  }
+}, () => {
+  if (state === "ending") epilogue.draw();
+  else if (liveCanvas()) runner.draw();
+});
 loop.start();
 
 // The loader: wait (briefly) for the fonts, the sprites and this level's background, then open the scene.
@@ -614,5 +788,4 @@ loop.start();
   const loader = $("loader");
   loader.classList.add("done");
   setTimeout(() => loader.remove(), 600);
-  runner.transition("open");
 })();

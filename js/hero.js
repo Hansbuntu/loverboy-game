@@ -1,5 +1,5 @@
 import { PHYSICS as P } from "./physics.js";
-import { glowSprite, glyph } from "./art.js";
+import { glowSprite, glyph, mixHex } from "./art.js";
 import { silhouetteSprite, sprite } from "./sprites.js";
 
 // How the runner looks and feels: the sprite, squash and stretch, a scarf that streams in the wind,
@@ -34,14 +34,22 @@ const ANCHORS = {
   whoa: { ear: [16, 10], top: [18, 5], neck: [15, 15] }
 };
 
-const SCARF = { n: 6, seg: 3.2, main: "#e23b5c", dark: "#8f1f3c", light: "#ff7d93" };
+const SCARF = { n: 6, seg: 3.2 };
 const PHONES = { band: "#f3eef6", shade: "#b9aec8", line: "#1b1526", cup: "#f3eef6", lit: "#ff6f9f" };
 
 export class Hero {
   constructor() {
     this.scarf = Array.from({ length: SCARF.n }, () => ({ x: 0, y: 0, px: 0, py: 0 }));
     this.trail = [];
+    this.setChapter();
     this.reset(0, 0);
+  }
+
+  // Visual state only. The same anchors drive the scarf and the headphones.
+  setChapter(story, confidence = 0) {
+    const main = story?.scarf || "#e23b5c";
+    this.fabric = { main, dark: mixHex(main, "#370c32", 0.47), light: mixHex(main, "#fff8d0", 0.55) };
+    this.confidence = confidence;
   }
 
   reset(x, y) {
@@ -99,10 +107,12 @@ export class Hero {
         const target = Math.max(-0.2, Math.min(0.22, p.vy * 0.00028));
         this.angle += (target - this.angle) * Math.min(1, dt * 14);
       } else {
-        this.angle += (0 - this.angle) * Math.min(1, dt * 18);
+        // A slight guarded lean gradually gives way to an upright stride.
+        const lean = s.state === "running" ? (0.5 - this.confidence) * 0.12 : 0;
+        this.angle += (lean - this.angle) * Math.min(1, dt * 18);
       }
     } else if (s.state !== "dead") {
-      this.angle *= 0.8;
+      this.angle += (0.09 - 0.14 * this.confidence - this.angle) * 0.2;
     }
     if (this.spin > 0) {
       const step = Math.min(this.spin, dt * 13);
@@ -163,7 +173,7 @@ export class Hero {
       const vy = (q.y - q.py) / Math.max(dt, 1e-4);
       const flutter = Math.sin(t * (moving ? 19 : 5) - i * 0.9) * (moving ? 260 : 60) * (i / pts.length);
       const ax = (wind - vx) * 5.5;
-      const ay = 520 + flutter - vy * 0.6;
+      const ay = 630 - this.confidence * 470 + flutter - vy * 0.6;
       const nx = q.x + (q.x - q.px) * 0.9 + ax * dt * dt;
       const ny = q.y + (q.y - q.py) * 0.9 + ay * dt * dt;
       q.px = q.x; q.py = q.y;
@@ -246,8 +256,10 @@ export class Hero {
       ctx.globalAlpha = 1;
     }
 
-    // aura in the last quarter of a level
-    if (s.state === "running" && s.progress >= 0.75) {
+    // Three optional hearts light the scarf and stay with TD through the victory hop.
+    if (s.fullHeart && (s.state === "running" || s.state === "cleared")) {
+      this.drawHeartlight(ctx, s);
+    } else if (s.state === "running" && s.progress >= 0.75) {
       const glow = glowSprite(L.colors.glow, 96);
       ctx.globalCompositeOperation = "lighter";
       ctx.globalAlpha = 0.22 + s.pulse * 0.25;
@@ -279,6 +291,26 @@ export class Hero {
     if (this.phones) this.drawFlyingPhones(ctx);
   }
 
+  drawHeartlight(ctx, s) {
+    const t = s.reduced ? 0 : this.bob;
+    const x = s.screenX, y = s.feetY - 21;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.58 + (s.reduced ? 0 : s.pulse * 0.22);
+    ctx.drawImage(glowSprite("#ffd570", 96), x - 48, y - 48);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    const heart = glyph("heartSmall", "#fff6ac");
+    for (let i = 0; i < 3; i++) {
+      const a = t * 3 + i * Math.PI * 2 / 3;
+      const hx = Math.round(x - 23 + 12 * Math.cos(a));
+      const hy = Math.round(y - 9 + 17 * Math.sin(a));
+      ctx.drawImage(glyph("heartSmall", "#9f3455"), hx - 1, hy - 1, 9, 9);
+      ctx.drawImage(heart, hx, hy, 7, 7);
+    }
+    ctx.restore();
+  }
+
   drawBody(ctx, img, x, feetY, sx, sy, angle) {
     const w = img.width, h = img.height;
     ctx.save();
@@ -299,20 +331,20 @@ export class Hero {
         const t = k / steps;
         const x = Math.round(A.x + (B.x - A.x) * t - w / 2);
         const y = Math.round(A.y + (B.y - A.y) * t - w / 2);
-        ctx.fillStyle = SCARF.dark;
+        ctx.fillStyle = this.fabric.dark;
         ctx.fillRect(x, y + 1, w, w);
-        ctx.fillStyle = (i + k) % 4 === 0 ? SCARF.light : SCARF.main;
+        ctx.fillStyle = (i + k) % 4 === 0 ? this.fabric.light : this.fabric.main;
         ctx.fillRect(x, y, w, w - 1);
       }
     }
     const end = pts[pts.length - 1];
-    ctx.fillStyle = SCARF.main;                                  // fringe at the tip
+    ctx.fillStyle = this.fabric.main;                                  // fringe at the tip
     ctx.fillRect(Math.round(end.x) - 2, Math.round(end.y), 1, 2);
     ctx.fillRect(Math.round(end.x), Math.round(end.y) + 1, 1, 2);
     const n = pts[0];
-    ctx.fillStyle = SCARF.dark;                                  // the knot
+    ctx.fillStyle = this.fabric.dark;                                  // the knot
     ctx.fillRect(Math.round(n.x) - 2, Math.round(n.y) - 1, 4, 3);
-    ctx.fillStyle = SCARF.main;
+    ctx.fillStyle = this.fabric.main;
     ctx.fillRect(Math.round(n.x) - 1, Math.round(n.y) - 1, 3, 2);
   }
 
@@ -329,8 +361,8 @@ export class Hero {
     const R = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
     // the scarf wrapped round the neck
     const [nx, ny] = A.neck;
-    if (!A.front) { R(nx, ny - 1, 6, 2, SCARF.main); R(nx, ny + 1, 6, 1, SCARF.dark); R(nx + 2, ny - 1, 2, 1, SCARF.light); }
-    else { R(nx, ny - 1, 8, 2, SCARF.main); R(nx, ny + 1, 8, 1, SCARF.dark); }
+    if (!A.front) { R(nx, ny - 1, 6, 2, this.fabric.main); R(nx, ny + 1, 6, 1, this.fabric.dark); R(nx + 2, ny - 1, 2, 1, this.fabric.light); }
+    else { R(nx, ny - 1, 8, 2, this.fabric.main); R(nx, ny + 1, 8, 1, this.fabric.dark); }
     if (A.front) {
       const [[lx, ly], [rx, ry]] = A.ears;
       const ty = A.top[1] - 2;

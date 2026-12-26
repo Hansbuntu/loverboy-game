@@ -1,0 +1,67 @@
+/* These controls stay outside the playfield. */
+#installBtn[hidden], .extra [hidden] { display: none; }
+#installBtn:disabled { visibility: hidden; }
+@media (max-width: 382px) {
+  .mast:has(#installBtn:not([hidden])) .edition { font-size: 9px; letter-spacing: 0; padding-left: 5px; margin-left: 0; }
+  .mast:has(#installBtn:not([hidden])) .mark { width: 35px; }
+}
+@media (max-width: 340px) {
+  .mast:has(#installBtn:not([hidden])) .edition { display: none; }
+}
+.finale-actions { display: flex; align-items: center; justify-content: center; gap: 4px; }
+#resultBtn {
+  color: #280e27; background: var(--recap, var(--pink-soft)); border: none; border-radius: 7px;
+  font: 700 14px/1.1 var(--font-pixel); padding: 8px 10px; cursor: pointer;
+}
+#resultBtn:hover { filter: brightness(1.12); }
+.extra {
+  width: min(92vw, 390px); max-height: 92dvh; padding: 18px; margin: auto; border-radius: 20px;
+  background: var(--bg); border: 1px solid var(--border); color: var(--text); text-align: center;
+  overscroll-behavior: contain;
+}
+.extra::backdrop { background: #10081cdc; }
+.extra-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.extra h2 { margin: 0; font: 400 24px/1.15 var(--font-song); }
+.extra-close {
+  color: var(--text); background: #f8e5e5; border-radius: 50%; width: 36px; height: 36px;
+  font: 24px/1 sans-serif; cursor: pointer; border: none;
+}
+.extra p { margin: 0; font: 16px/1.5 system-ui, sans-serif; text-align: left; }
+.extra p:empty { display: none; }
+/* The full 9:16 image stays visible above the sharing controls. */
+#resultDialog {
+  width: min(94vw, 424px, calc((100dvh - 142px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .5625));
+  padding: 0; max-width: none; max-height: 100dvh; border: 0; border-radius: 0;
+  background: transparent; color: #fff9ef; overflow: visible;
+}
+#resultDialog::backdrop { background: #10081df5; }
+#resultDialog .extra-heading { margin-bottom: 10px; }
+#resultDialog .extra-close { color: #fff9ef; background: #ffffff24; }
+#resultDialog p { margin: 8px 0; }
+#resultImage {
+  display: block; width: 100%; aspect-ratio: 9/16;
+  border-radius: 14px; -webkit-touch-callout: default; user-select: auto;
+}
+#resultImage[hidden] { display: none; }
+.result-tools { display: flex; justify-content: center; gap: 12px; }
+.result-tools > * {
+  flex: 1; padding: 14px 0; margin-top: 12px; background: #fff9ef; border: none; color: #15101b;
+  text-decoration: none; border-radius: 10px; font: 700 16px/1 var(--font-pixel); cursor: pointer;
+}
+#shareCard { background: var(--recap, #ff91cd); }
+@media (max-height: 515px) {
+  #resultDialog { width: min(92vw, calc(52dvh + 202px)); }
+  #resultDialog[open] {
+    display: grid; grid-template-columns: 50dvh 1fr; gap: 12px 18px;
+    grid-template-rows: 1fr auto 1fr; align-items: center;
+  }
+  #resultImage { grid-area: 1 / 1 / 4; }
+  #resultDialog h2 { font-size: 19px; }
+  #resultDialog .extra-heading { grid-column: 2; align-self: end; margin: 0; }
+  #resultDialog p { grid-area: 3 / 2; align-self: start; font-size: 13px; }
+  .result-tools { grid-area: 2 / 2; flex-direction: column; }
+  .result-tools > * { margin: 0; }
+}
+@media (max-width: 350px), (max-height: 590px), (min-width: 641px) and (max-width: 1050px) {
+  #resultBtn, .finale-actions #watchEnding { font-size: 12px; padding: 6px; }
+}

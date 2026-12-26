@@ -17,6 +17,36 @@ Any static server works. Browsers block ES modules on `file://`, so opening `ind
 
 Push the folder, then Settings, Pages, deploy from the branch root. Nothing else to configure.
 
+## Sharing and installation
+
+Finish the seven levels and select **Share MiniDisc**. The game makes a 1080 × 1920 PNG on the device.
+The sum of hearts earned on cleared levels selects the sleeve in `CONFIG.miniDiscs`.
+
+| Hearts | MiniDisc | Title |
+|---|---|---|
+| 0–6 | Ice blue | The Free Spirit |
+| 7–13 | Iridescent violet | The Dreamer |
+| 14–20 | Raspberry pink | The Romantic |
+| 21 | Champagne gold | The Heart Collector |
+
+Each WebP in `assets/share/` includes the album lettering, player title and divider. The artwork stops at
+row 1472 of the original 941 × 1672 design, leaving all scores to be rendered from the current save.
+
+Save it or use the system share sheet on a compatible browser. Only the title, game artwork, player title and
+run results are on the card. Attempts include retries and restarts. Run time excludes pauses, intros, previews
+and the ending. Saves from before this update show only the known track and heart totals.
+Play again clears the run statistics along with the unlocks.
+
+On a phone, the download icon in the header offers installation or instructions. On iPhone, open the game
+in Safari and choose Share → Add to Home Screen. Installation and offline caching need HTTPS or localhost.
+Give the first online visit time to load the files. After that the game and result cards can run offline.
+The signup form needs internet access. Default preview files are cached after playback and beat analysis,
+so a preview you have never played will use the level theme offline.
+
+The manifest and worker use paths relative to the game. Keep the file list in `sw.js` in sync with any
+renamed or new assets and bump the cache version when changing the list. Requests outside that list,
+including the email form, bypass the cache.
+
 ## What to edit
 
 Everything you will want to change is in **one file: `js/config.js`**.
@@ -24,6 +54,8 @@ Everything you will want to change is in **one file: `js/config.js`**.
 | Setting | What it does |
 |---|---|
 | `album` | artist, title, tagline and the three how-to-play lines on the start screen |
+| `album.ending` | closing lines, sunrise landscape, rear-view walk sheet and closing artwork. Replace `artwork` with the official square cover when ready. |
+| `levels[].story` | first-person opening line and scarf colour |
 | `email.endpoint` | your Formspree URL. The game POSTs `{"email": "..."}` to it |
 | `previewMs` | how long the unlock card plays the song (10 s by default; capped to the real clip length) |
 | `levels[]` | per track: `track` title, `colors` palette, `goal`, `difficulty`, `bg` image, `tile` icon, `world` look |
@@ -32,13 +64,13 @@ Everything you will want to change is in **one file: `js/config.js`**.
 ### The audio
 
 Drop the song clips in `audio/`, named `track-01.mp3` to `track-07.mp3` (about 10 seconds each). Missing files are fine:
-the unlock card falls back to a short silent preview. Set a level's `audio` in the config to use a different path.
+the unlock card labels and plays a short synthesized level theme instead. For replay to restore song positions, serve the clips with HTTP byte range support (included in the dev server). Set a level's `audio` in the config to use a different path.
 
 The preview clips are public files, so only put in what you're happy for anyone to download.
 
 ### The art
 
-All images are in `assets/` (see `assets/README.md` for names and sizes). Replace any PNG with your own of the same name and nothing else needs to change. If an image is missing, the game falls back to plain colours and shapes.
+The title screen uses centered pixel lettering and CSS stars. The tracklist pulls its square covers from the level backgrounds. All images are in `assets/` (see `assets/README.md` for names and sizes). Replace any PNG with your own of the same name and nothing else needs to change. If an image is missing, the game falls back to plain colours and shapes.
 
 ```bash
 npm run prep -- sheet.png   # slice an AI-generated asset sheet into the runner, obstacles and icons
@@ -54,9 +86,18 @@ All the art now comes from AI images, run through the `prep` tools: the runner, 
 and the seven level backgrounds plus the favicon from another (`npm run prep-bg -- --sheet ... --favicon`).
 `npm run art` only draws placeholder art for anything that is missing.
 
+## Story and ending
+
+The first text-only chapter intro advances after 2.8 seconds or a tap. Later chapters wait for a tap. Retries go directly back to the course. Each level changes the scarf and running posture. Collecting three hearts lights a special aura for that run, without changing the physics.
+
+After the seventh unlock, a skippable 10.6-second epilogue leads to the signup. Replay it from the end screen, including after reloading a finished save. Reduced motion uses still poses. The epilogue uses the existing track or level theme. The walk sheet is eight 128 × 256 frames in a single row.
+
 ## How the game plays
 
 - Tap, click, Space or Up to jump. **Hold to leap higher.** The runner moves on its own. Esc or P (or the pause button) pauses; resuming counts down 3-2-1.
+- Expand the game with the corner icon. Escape returns to the album layout. Expanding during a run pauses it.
+- Clearing obstacles lights up a heart-shaped clock in the sky. The clock resets on retries and respects reduced motion.
+- Use **Replay** on earned tracks between levels or after a fail. At the ending, select any of the seven tiles to listen again. Replay preserves progress and the signup draft.
 - Each level has a `goal`: how many obstacles to get past. It grows level by level.
 - Difficulty comes from what appears, not just how much: pits from level 3, floating platforms from level 4, and from
   level 4 some obstacles slide sideways at random moments from the halfway point.

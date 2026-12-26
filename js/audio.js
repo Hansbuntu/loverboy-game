@@ -310,6 +310,7 @@ if (el) {
   try { el.preservesPitch = false; el.mozPreservesPitch = false; el.webkitPreservesPitch = false; } catch { /* ignore */ }
 }
 let failed = false;
+let priming = false;
 if (el) {
   el.addEventListener("error", () => { failed = true; });
   el.addEventListener("loadstart", () => { failed = false; });
@@ -328,19 +329,27 @@ export const music = {
   get volume() { return el ? el.volume : 0; },
 
   // Point the player at a clip. Does nothing if it is already loaded (so a level can resume, not restart).
-  load(src, { fromStart = false } = {}) {
+  load(src, { fromStart = false, position } = {}) {
     if (!el) return;
     if (el.getAttribute("src") !== src) {
       failed = false;   // forget the previous clip's load error now, not on the async loadstart event
       el.setAttribute("src", src);
       try { el.currentTime = 0; } catch { /* metadata not ready yet */ }
-      el.addEventListener("loadedmetadata", () => analyse(src), { once: true });   // only for files that exist
     } else if (fromStart) {
       try { el.currentTime = 0; } catch { /* metadata not ready yet */ }
+    }
+    // The first clip may have finished loading during the initial muted tap.
+    // Only analyse (and cache) it once it is selected for actual playback.
+    if (el.readyState >= 1) analyse(src);
+    else el.onloadedmetadata = () => analyse(src);
+    if (Number.isFinite(position)) {
+      try { el.currentTime = position; } catch { /* metadata not ready yet */ }
     }
   },
   play(volume) {
     if (!el) return Promise.resolve();
+    // A tap on Replay can claim the primed element before its first play promise settles.
+    priming = false;
     clearInterval(tapeTimer);
     clearInterval(fadeTimer);
     try { el.playbackRate = 1; } catch { /* ignore */ }
@@ -381,9 +390,14 @@ export const music = {
   // run `fn` once the clip's length is known, or loading failed
   whenReady(fn) {
     if (!el) return fn();
-    if (failed || isFinite(el.duration)) return fn();
-    el.addEventListener("loadedmetadata", fn, { once: true });
-    el.addEventListener("error", fn, { once: true });
+    if (failed || (el.readyState >= 1 && isFinite(el.duration))) return fn();
+    const done = () => {
+      el.removeEventListener("loadedmetadata", done);
+      el.removeEventListener("error", done);
+      fn();
+    };
+    el.addEventListener("loadedmetadata", done);
+    el.addEventListener("error", done);
   }
 };
 
@@ -471,10 +485,14 @@ export function unlockAudio(firstClip) {
   if (!el) return;
   try {
     const wasSrc = el.getAttribute("src");
-    if (!wasSrc && firstClip) el.setAttribute("src", firstClip);
+    if (wasSrc) return; // The first gesture already started a track. Never mute or resume it here.
+    if (firstClip) el.setAttribute("src", firstClip);
+    priming = true;
     el.muted = true;
     const done = () => {
-      if (!wasSrc) { try { el.pause(); } catch { /* ignore */ } }
+      if (!priming) return;
+      priming = false;
+      if (el.getAttribute("src") === firstClip) { try { el.pause(); } catch { /* ignore */ } }
       el.muted = muted;
     };
     const p = el.play();

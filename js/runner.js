@@ -7,6 +7,7 @@ import { glowSprite, glyph, heartPath } from "./art.js";
 import { Particles } from "./particles.js";
 import { Hero } from "./hero.js";
 import { World } from "./world.js";
+import { Constellation } from "./constellation.js";
 
 // The game itself: the runner, the level's obstacles, the camera and all the drawing.
 // It knows nothing about menus or overlays; app.js drives it and listens to its hooks.
@@ -65,6 +66,7 @@ export class Runner {
     this.canvas.width = w;
     this.canvas.height = h;
     this.groundY = groundYFor(h);
+    this.reflectionCtx = null; // Recreate the floor strip lazily at the new resolution.
     this.px = Math.round(w * P.playerX);
     this.world.resize(w, h, this.groundY);
     if (this.state === "idle" || this.state === "cleared") this.buildWorld();
@@ -78,17 +80,22 @@ export class Runner {
     this.passed = 0;
     this.hearts = 0;
     this.camX = -this.px;
+    this.passTime = 0;
     this.hero.reset(this.px, this.groundY);
+    this.hero.setChapter(this.level.story, this.index / Math.max(1, this.levels.length - 1));
   }
 
   // Load a level (0-based) and show it, not running.
   setLevel(i) {
+    // Discard the previous victory's closed iris, even without an opening transition.
+    this.iris = null;
     this.index = i;
     this.level = this.levels[i];
     this.state = "idle";
     this.parts.clear();
     this.attempt = 0;
     this.world.setLevel(i, this.W, this.H, this.groundY);
+    this.constellation = new Constellation(this.level.colors);
     this.resetFx();
     this.buildWorld();
   }
@@ -192,6 +199,7 @@ export class Runner {
     return {
       state: this.state, player: this.player, screenX: this.px, feetY: Math.round(this.player.y + P.radius),
       groundY: this.groundY, speed: this.state === "cleared" ? this.outroSpeed : this.speed, progress: this.progress, pulse, camX: this.camX, deadT: this.deadT,
+      fullHeart: this.hearts > 0 && this.hearts === this.course.hearts.length, reduced: this.reduced,
       stoppedT: this.state === "cleared" ? this.stoppedT : -1
     };
   }
@@ -235,6 +243,7 @@ export class Runner {
     while (this.passed < this.course.goal && p.x - P.radius > unitRight(units[this.passed])) {
       const u = units[this.passed];
       this.passed++;
+      this.passTime = this.world.t;
       if (u.near !== undefined && u.near < NEAR_MISS) this.nearMiss(u);
       if (this.passed < this.course.goal) this.hooks.onPass?.(this.passed, this.course.goal);
     }
@@ -395,6 +404,9 @@ export class Runner {
 
     const world = this.world;
     world.drawBack(ctx, camY);
+    if (this.state !== "idle") {
+      this.constellation.draw(ctx, W, H, this.passed, this.course.goal, world.t - this.passTime, pulse, this.reduced);
+    }
     world.drawProps(ctx, this.camX, camY);
     world.drawMist(ctx);
 
@@ -402,18 +414,8 @@ export class Runner {
     ctx.translate(0, -camY);
     world.drawFloor(ctx, this.course.pits, this.camX, pulse);
     const hs = this.heroState(pulse);
-    const refl = world.reflect;
-    if (refl > 0) {
-      ctx.save();
-      world.clipFloor(ctx, this.course.pits, this.camX);
-      ctx.translate(0, this.groundY * 2);
-      ctx.scale(1, -1);
-      ctx.globalAlpha = refl;
-      this.drawObstacles(ctx, L, pulse, true);
-      if (this.state !== "dead" || this.deadT < 0.3) this.hero.draw(ctx, hs, L);
-      ctx.restore();
-      ctx.globalAlpha = 1;
-    }
+    const reflect = world.reflect;
+    if (reflect > 0) this.drawReflection(ctx, hs, reflect);
     this.drawShadows(ctx);
     this.drawObstacles(ctx, L, pulse, false);
     this.drawHearts(ctx, L);
@@ -426,6 +428,34 @@ export class Runner {
     world.drawPost(ctx, { pulse, desat: fx.desat, flash: fx.flash });
     if (fx.rewind > 0) this.drawRewind(ctx);
     if (this.iris) this.drawIris(ctx);
+  }
+
+  // Flatten the sprites before applying opacity. Trails, glows and flashes set
+  // their own alpha, and overlapping pixels (scarf, headphones) must fade together.
+  drawReflection(ctx, hs, opacity) {
+    const { W, groundY } = this;
+    const depth = this.H - groundY;
+    if (!this.reflectionCtx) {
+      const strip = document.createElement("canvas");
+      strip.width = W;
+      strip.height = depth;
+      this.reflectionCtx = strip.getContext("2d");
+      this.reflectionCtx.imageSmoothingEnabled = false;
+    }
+    const layer = this.reflectionCtx;
+    layer.clearRect(0, 0, W, depth);
+    layer.save();
+    // Map the ground line to the top of the strip and mirror everything above it.
+    layer.setTransform(1, 0, 0, -1, 0, groundY);
+    this.drawObstacles(layer, this.level, hs.pulse, true);
+    if (this.state !== "dead" || this.deadT < 0.3) this.hero.draw(layer, hs, this.level);
+    layer.restore();
+
+    ctx.save();
+    this.world.clipFloor(ctx, this.course.pits, this.camX);
+    ctx.globalAlpha = opacity;
+    ctx.drawImage(layer.canvas, 0, groundY);
+    ctx.restore();
   }
 
   drawShadows(ctx) {

@@ -88,3 +88,35 @@ export function createProgress(storage, key, total) {
     }
   };
 }
+
+// Time only advances with active physics. Older saves have no attempt history.
+export function createRunStats(storage, key, cleared) {
+  let attempts = 0, seconds = 0, completeHistory = cleared === 0;
+  try {
+    const old = JSON.parse(storage?.getItem(key) ?? "null");
+    if (old && Number.isSafeInteger(old.attempts) && old.attempts >= cleared &&
+        Number.isFinite(old.seconds) && old.seconds >= 0 && old.cleared === cleared) {
+      attempts = old.attempts;
+      seconds = old.seconds;
+      completeHistory = old.completeHistory === true;
+    }
+  } catch { /* keep the current run in memory */ }
+
+  function save() {
+    try {
+      storage?.setItem(key, JSON.stringify({ attempts, seconds, completeHistory, cleared }));
+    } catch { /* optional storage */ }
+  }
+  return {
+    begin() { attempts++; save(); },
+    tick(dt) { seconds += dt; },
+    save,
+    clear(count) { cleared = count; save(); },
+    result() { return completeHistory && attempts >= cleared ? { attempts, seconds } : null; },
+    reset() {
+      attempts = seconds = cleared = 0;
+      completeHistory = true;
+      try { storage?.removeItem(key); } catch { /* optional storage */ }
+    }
+  };
+}

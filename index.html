@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#16181c">
+<meta name="theme-color" content="#fff6ef">
 <title>Loverboy O'Clock</title>
 <meta name="description" content="Run through seven worlds to unlock TD's Loverboy O'Clock, one track at a time.">
 <meta property="og:type" content="website">
@@ -17,15 +17,40 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="assets/icons/favicon-16.png">
+<link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
 <link rel="preload" as="font" type="font/woff2" href="assets/fonts/pixelify-sans-700.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="assets/fonts/dm-serif-display.woff2" crossorigin>
 <link rel="preload" as="image" href="assets/backgrounds/level-01.png">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/story.css">
+<link rel="stylesheet" href="css/extras.css">
 </head>
 <body>
 <div class="wrap">
-  <h1 class="sr" id="srTitle">Loverboy O'Clock</h1>
+  <header class="mast">
+    <h1>
+      <svg class="mark" viewBox="0 0 35 15" aria-hidden="true" shape-rendering="crispEdges">
+        <path fill="currentColor" d="M0 1h8v1h2v2h1v8H7v-2H5V8H3V6H1V4H0zM35 1h-8v1h-2v2h-1v8h4v-2h2V8h2V6h2V4h1z"/>
+        <path fill="#fffaf2" d="M1 2h7v1h2v7H8V8H6V7h3V6H4V5H3V4h5V3H1zm33 0h-7v1h-2v7h2V8h2V7h-3V6h5V5h1V4h-5V3h7z"/>
+        <path fill="currentColor" d="M11 0h5v1h1v1h1V1h1V0h5v1h1v1h1v6h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-3v-1h-1v-1h-1v-1h-1v-1h-1v-1h-1V9h-1V8H9V2h1V1h1z"/>
+        <path fill="#fa477f" d="M11 2h5v1h1v1h1V3h1V2h5v1h1v4h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-3v-1h-1v-1h-1v-1h-1V9h-1V8h-1V7h-1V3h1z"/>
+        <path fill="#ffe1da" d="M12 3h3v1h-2v2h-2V4h1z"/>
+      </svg>
+      <span id="artist"></span><span class="edition">Interactive Album</span>
+      <span class="sr" id="srTitle">Loverboy O'Clock</span>
+    </h1>
+      <span class="panel-tools">
+        <button id="installBtn" class="icon-btn" type="button" title="Install game" aria-label="Install game" hidden>
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5"/></svg>
+        </button>
+        <button class="icon-btn" type="button" data-toggle="sound" title="Sound" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M3 7h3l4-3.5v13L6 13H3z"/><path class="on" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M13 7.2a4 4 0 0 1 0 5.6M15.3 5a7 7 0 0 1 0 10"/><path class="off" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M13 7l5 6M18 7l-5 6"/></svg></button>
+        <button class="icon-btn" type="button" data-toggle="haptics" title="Vibration" aria-label="Vibration" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6.5" y="3" width="7" height="14" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path class="on" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="M3.5 7v6M1.5 8.5v3M16.5 7v6M18.5 8.5v3"/><path class="off" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M2 18L18 2"/></svg></button>
+        <button id="focusBtn" class="icon-btn" type="button" aria-pressed="false" aria-label="Expand game" title="Expand game">
+          <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path class="on" d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/><path class="off" d="M8 3v5H3m14 0h-5V3m0 14v-5h5M3 12h5v5"/></svg>
+        </button>
+      </span>
+  </header>
 
   <div class="stage" id="stage" data-state="start">
     <canvas id="game" width="640" height="400" aria-label="Game"></canvas>
@@ -45,13 +70,19 @@
     <!-- start screen, level intro / fail card, pause menu and the end screen share this layer -->
     <div class="overlay hide" id="overlay" data-mode="start">
       <div class="ov ov-start">
-        <div class="brand-heart" aria-hidden="true">
-          <svg viewBox="0 0 9 8" shape-rendering="crispEdges"><path fill="currentColor" d="M1 0h2v1h1v1h1V1h1V0h2v1h1v3H8v1H7v1H6v1H5v1H4V7H3V6H2V5H1V4H0V1h1z"/></svg>
-        </div>
+        <div class="starlight" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
         <h2 class="brand" id="brandTitle">Loverboy O'Clock</h2>
         <p class="tagline" id="brandTagline"></p>
-        <p class="howto" id="howTo"></p>
-        <p class="begin">Tap to begin</p>
+        <button type="button" class="begin" id="begin"><svg aria-hidden="true" viewBox="0 0 9 11" fill="currentColor"><path d="M0 0h2v1h2v1h1v1h2v1h2v3H7v1H5v1H4v1H2v1H0z"/></svg>Tap to begin</button>
+      </div>
+
+      <div class="ov ov-chapter" aria-live="polite">
+        <div class="chapter-copy">
+          <p class="chapter-no" id="chapterLevel"></p>
+          <h2 id="chapterTitle"></h2>
+          <p class="chapter-line" id="chapterLine"></p>
+          <p class="chapter-prompt" id="chapterPrompt"></p>
+        </div>
       </div>
 
       <div class="ov ov-card">
@@ -80,8 +111,12 @@
           </div>
           <h2 class="finale-heading">You unlocked the whole tape.</h2>
           <p class="finale-body">Thank you for playing through it all.</p>
-          <div class="finale-tape" id="finaleTape" aria-hidden="true"></div>
+          <div class="finale-tape" id="finaleTape" role="group" aria-label="Replay previews"></div>
           <p class="finale-hearts" id="finaleHearts"></p>
+          <div class="finale-actions">
+            <button type="button" id="resultBtn">Share MiniDisc</button>
+            <button class="link" type="button" id="watchEnding">Watch ending again</button>
+          </div>
         </div>
         <div class="finale-divider"></div>
         <div class="finale-col">
@@ -98,6 +133,20 @@
       </div>
     </div>
 
+    <section class="ending" id="ending" aria-label="Epilogue" hidden>
+      <canvas id="dawn" width="800" height="500" role="img" aria-label="The gates open. TD walks into the sunrise."></canvas>
+      <p class="ending-line" id="endingLine" aria-live="polite"></p>
+      <div class="ending-sleeve" id="endingSleeve">
+        <img id="endingCover" alt="">
+        <div>
+          <p class="ending-artist" id="endingArtist"></p>
+          <h2 id="endingTitle"></h2>
+          <p class="ending-count" id="endingCount"></p>
+        </div>
+      </div>
+      <button id="skipEnding" type="button">Skip</button>
+    </section>
+
     <!-- the "Track unlocked" card -->
     <div class="reveal" id="reveal">
       <div class="reveal-rays" aria-hidden="true"></div>
@@ -111,7 +160,7 @@
         <p class="reveal-label">Track unlocked</p>
         <h2 class="reveal-title" id="revealTitle"></h2>
         <p class="reveal-hearts" id="revealHearts" aria-hidden="true"></p>
-        <p class="reveal-hint"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Playing a preview &middot; tap to skip</p>
+        <p class="reveal-hint"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="previewHint"></span></p>
         <div class="reveal-progress"><div class="reveal-progress-fill" id="revealProgress"></div></div>
       </div>
     </div>
@@ -126,17 +175,38 @@
 
   <div class="panel">
     <div class="panel-head">
+      <svg class="record" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="currentColor"/><path fill="none" stroke="#938297" stroke-linecap="round" stroke-width="1.3" d="M4.5 14A12 12 0 0 1 14 4.5M8 14a8 8 0 0 1 6-6m14 10a12 12 0 0 1-10 10m6-10a8 8 0 0 1-6 6"/><circle fill="#ff74a0" cx="16" cy="16" r="6"/><circle cx="16" cy="16" r="2" fill="#fff6eb"/></svg>
       <h3>Tracklist</h3>
-      <span class="panel-count" id="panelCount"></span>
-      <span class="panel-tools">
-        <button class="icon-btn" type="button" data-toggle="sound" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M3 7h3l4-3.5v13L6 13H3z"/><path class="on" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M13 7.2a4 4 0 0 1 0 5.6M15.3 5a7 7 0 0 1 0 10"/><path class="off" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M13 7l5 6M18 7l-5 6"/></svg></button>
-        <button class="icon-btn" type="button" data-toggle="haptics" aria-label="Vibration" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6.5" y="3" width="7" height="14" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path class="on" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="M3.5 7v6M1.5 8.5v3M16.5 7v6M18.5 8.5v3"/><path class="off" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M2 18L18 2"/></svg></button>
-      </span>
+      <span class="panel-count" id="panelCount" aria-live="polite"></span>
     </div>
     <div class="tracks" id="tracks"></div>
   </div>
+  <div class="howto" id="howTo">
+    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11V5a2 2 0 1 1 4 0v6l2-1 5 2v5l-3 5H9l-5-7a2 2 0 0 1 3-2l1 1zM4 7H1m4-4L3 1m13 2 2-2m-2 6h3"/></svg></span>
+    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 10 7-7 7 7m-14 7 7-7 7 7M6 22h12"/></svg></span>
+    <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="4" width="21" height="16" rx="2"/><path d="m5 20 2-5h10l2 5"/><rect x="5" y="7" width="14" height="5" rx="2.5"/><path d="M9 9.5h.1m5.9 0h.1"/></svg></span>
+  </div>
 </div>
 
+<dialog class="extra" id="resultDialog" aria-labelledby="resultHeading">
+  <div class="extra-heading">
+    <h2 id="resultHeading">Your MiniDisc</h2>
+    <button class="extra-close" type="button" aria-label="Close" autofocus>×</button>
+  </div>
+  <img id="resultImage" hidden alt="">
+  <p id="resultStatus" role="status"></p>
+  <div class="result-tools">
+    <a id="saveCard" download="loverboy-oclock.png" hidden>Save image</a>
+    <button type="button" id="shareCard" hidden>Share</button>
+  </div>
+</dialog>
+<dialog class="extra" id="installDialog" aria-labelledby="installHeading">
+  <div class="extra-heading">
+    <h2 id="installHeading">Add to Home Screen</h2>
+    <button class="extra-close" type="button" aria-label="Close" autofocus>×</button>
+  </div>
+  <p id="installHelp"></p>
+</dialog>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

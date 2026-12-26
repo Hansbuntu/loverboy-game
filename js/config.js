@@ -5,9 +5,23 @@ export const CONFIG = {
   album: {
     artist: "TD",
     title: "Loverboy O'Clock",
+    ending: {
+      lines: ["I was never running away from love.", "I was running towards it."],
+      walk: "assets/sprites/homeward.webp",
+      sunrise: "assets/backgrounds/sunrise.webp",
+      artwork: "assets/backgrounds/epilogue.webp"
+    },
     tagline: "A love story told on the run.",
     howTo: ["Tap to jump.", "Hold to leap higher.", "Unlock the tape."]
   },
+
+  // Highest qualifying heart total wins. Each sleeve includes its title, but no stats.
+  miniDiscs: [
+    { minHearts: 21, title: "The Heart Collector", art: "assets/share/minidisc-gold.webp", accent: "#ffcc70" },
+    { minHearts: 14, title: "The Romantic", art: "assets/share/minidisc-pink.webp", accent: "#ff78a8" },
+    { minHearts: 7, title: "The Dreamer", art: "assets/share/minidisc-violet.webp", accent: "#dca2ff" },
+    { minHearts: 0, title: "The Free Spirit", art: "assets/share/minidisc-blue.webp", accent: "#7cdcff" }
+  ],
 
   // Early-access signup. Formspree: https://formspree.io/f/<id>. The game POSTs {"email": "..."} as JSON.
   // Success is only shown if the request works. Leave the endpoint empty to save emails in this browser only.
@@ -22,6 +36,7 @@ export const CONFIG = {
   // Where progress is saved in the browser. Change these if you re-skin the game for another release.
   storage: {
     progress: "loverboy_run_progress_v1",
+    stats: "loverboy_run_stats_v1",
     email: "loverboy_run_email_v1",
     hearts: "loverboy_run_hearts_v1",
     settings: "loverboy_run_settings_v1"
@@ -30,6 +45,7 @@ export const CONFIG = {
   // One entry per track / level, in order. Level N unlocks track N.
   //
   //   track       song title (shown on the intro and unlock cards and in the tracklist)
+  //   story       opening words and scarf colour for this chapter
   //   theme       what the level's world is (for you; not shown)
   //   bg          painterly pixel-art background (assets/backgrounds/). If missing, a plain colour is used.
   //   tile        unlock tile icon (assets/tiles/)
@@ -54,6 +70,7 @@ export const CONFIG = {
   levels: [
     {
       track: "Do You Love Me", theme: "The closed gate",
+      story: { line: "I stopped believing in love.", scarf: "#ae234a" },
       bg: "assets/backgrounds/level-01.png", tile: "assets/tiles/tile-01.png",
       spike: "assets/obstacles/spike-01.png", block: "assets/obstacles/block-01.png",
       world: { floor: "stone", weather: "snow", props: ["fence", "deadtree", "rock", "fence"], mist: "#9fb4dd", sun: [0.34, 0.1], rays: 0 },
@@ -63,6 +80,7 @@ export const CONFIG = {
     },
     {
       track: "Lady In Red", theme: "The cracked gate, an ember showing",
+      story: { line: "Until I saw her.", scarf: "#e52c4f" },
       bg: "assets/backgrounds/level-02.png", tile: "assets/tiles/tile-02.png",
       spike: "assets/obstacles/spike-02.png", block: "assets/obstacles/block-02.png",
       world: { floor: "ember", weather: "embers", props: ["torch", "fence", "rock", "deadtree"], sun: [0.5, 0.55], rays: 0 },
@@ -72,6 +90,7 @@ export const CONFIG = {
     },
     {
       track: "The End Is Near ft. Cronax", theme: "The storm",
+      story: { line: "Then came the fear of losing her.", scarf: "#f45452" },
       bg: "assets/backgrounds/level-03.png", tile: "assets/tiles/tile-03.png",
       spike: "assets/obstacles/spike-03.png", block: "assets/obstacles/block-03.png",
       world: { floor: "wet", weather: "rain", props: ["lamp", "fence", "rock"], propGap: 170 },
@@ -81,6 +100,7 @@ export const CONFIG = {
     },
     {
       track: "Nakupenda", theme: "The open hills",
+      story: { line: "I let my guard down.", scarf: "#fc7139" },
       bg: "assets/backgrounds/level-04.png", tile: "assets/tiles/tile-04.png",
       spike: "assets/obstacles/spike-04.png", block: "assets/obstacles/block-04.png",
       world: { floor: "grass", weather: "petals", props: ["tree", "grass", "flowers", "grass", "rock"], sun: [0.79, 0.44], rays: 14 },
@@ -94,6 +114,7 @@ export const CONFIG = {
     },
     {
       track: "Bonnie And Clyde", theme: "Twin mountains, mirrored",
+      story: { line: "Suddenly, it was us against everything.", scarf: "#ff972c" },
       bg: "assets/backgrounds/level-05.png", tile: "assets/tiles/tile-05.png",
       spike: "assets/obstacles/spike-05.png", block: "assets/obstacles/block-05.png",
       world: { floor: "mirror", weather: "shimmer", props: ["reeds", "rock", "reeds", "grass"], sun: [0.5, 0.45], rays: 12 },
@@ -107,6 +128,7 @@ export const CONFIG = {
     },
     {
       track: "I No Fit Lie", theme: "The quiet dome",
+      story: { line: "There was nothing left to hide.", scarf: "#ffbb2b" },
       bg: "assets/backgrounds/level-06.png", tile: "assets/tiles/tile-06.png",
       spike: "assets/obstacles/spike-06.png", block: "assets/obstacles/block-06.png",
       world: { floor: "marble", weather: "seeds", props: ["cypress", "lantern", "bush", "grass"], mist: "#ffe6c8", sun: [0.83, 0.1], rays: 10 },
@@ -120,6 +142,7 @@ export const CONFIG = {
     },
     {
       track: "The End", theme: "The wide-open gate, a sunburst",
+      story: { line: "Maybe love was worth the risk.", scarf: "#ffdf52" },
       bg: "assets/backgrounds/level-07.png", tile: "assets/tiles/tile-07.png",
       spike: "assets/obstacles/spike-07.png", block: "assets/obstacles/block-07.png",
       world: { floor: "gold", weather: "rays", props: ["banner", "bush", "flowers", "lantern"], sun: [0.5, 0.52], rays: 18 },

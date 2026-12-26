@@ -4,7 +4,7 @@
 const KEYS = new Set(["Space", "ArrowUp", "KeyW"]);
 
 function onControl(target) {
-  return target instanceof Element && target.closest("input, button, label, form, a") !== null;
+  return target instanceof Element && target.closest("input, button, label, form, a, dialog") !== null;
 }
 
 export class JumpInput {
